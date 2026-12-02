@@ -1,0 +1,42 @@
+# Mantém o banco (Supabase gratuito) acordado: a cada 4 horas, uma conta-robô entra no app e lê os
+# próprios dados, como uma pessoa faria. Explicação completa: docs/conceitos.md, seção 12.3.
+# Se falhar, o job fica vermelho e o GitHub manda e-mail ao dono do repositório (o alarme).
+name: Manter banco vivo
+
+on:
+  schedule:
+    - cron: "23 */4 * * *"   # minuto 23 (não 0, que é o horário de maior fila do GitHub), a cada 4 h, em UTC
+  workflow_dispatch:          # botão "Run workflow" para testar na hora
+
+permissions:
+  contents: read
+  actions: write              # só para o passo que religa este próprio agendamento (abaixo)
+
+jobs:
+  visita:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Só o 'requests': o script usa apenas lembra/supabase.py, sem IA nem servidor web.
+      - run: pip install "requests>=2.31"
+      - name: Visita da conta-robô
+        env:
+          PYTHONPATH: src
+          # URL e chave publishable são públicas por natureza (já estão no .env.example): quem protege
+          # os dados é o RLS. Segredo de verdade é só o login da conta-robô.
+          SUPABASE_URL: https://xxikbkdtyswcpsaqtmjg.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_Cz5KoK2lFsX3Li89GnZz-A_1QFPziyS
+          ROBO_EMAIL: ${{ secrets.ROBO_EMAIL }}
+          ROBO_SENHA: ${{ secrets.ROBO_SENHA }}
+        run: python -m lembra.manter_vivo
+      # Em repositório público, o GitHub desliga agendamentos após 60 dias sem atividade no repositório.
+      # "Religar" o próprio workflow zera esse prazo (mesma técnica da ação keepalive-workflow).
+      - name: Religar o agendamento (contra o desligamento de 60 dias)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/manter-banco-vivo.yml/enable"

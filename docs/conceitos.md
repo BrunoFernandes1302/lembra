@@ -621,10 +621,31 @@ na tela ("supabase.co | 521: Web server is down"). **A causa:** o projeto gratui
   Supabase, sempre com resposta 200) e o projeto foi pausado de novo no dia 16. A documentação do
   Supabase explica: ele pausa o projeto gratuito com pouca *atividade de usuário no banco* na semana
   ("algumas requisições por dia" costumam bastar), e 1 consulta sem login não conta. O endpoint segue
-  útil como *health check* (503 se o banco estiver fora). Decisão do dono: **aceitar a pausa** e
-  reativar quando acontecer (a restauração leva de 30 a 40 minutos); a saída definitiva é o plano Pro.
+  útil como *health check* (503 se o banco estiver fora). Primeira decisão do dono: aceitar a pausa e
+  reativar quando acontecer (a restauração leva de 30 a 40 minutos); a saída garantida é o plano Pro.
   **Lição:** eu havia afirmado que o ping evitaria a pausa sem ter evidência; só a observação (logs
   + a pausa acontecendo mesmo assim) derrubou a hipótese. Medir antes de prometer.
+- **Pausado de novo (02/12), nova decisão: uma conta-robô que age como gente** (`lembra/manter_vivo.py`
+  + `.github/workflows/manter-banco-vivo.yml`). A cada 4 horas o GitHub Actions roda um script que faz
+  o que uma pessoa faz ao abrir o app: **entra** (login no Auth, que grava sessão no banco) e **lê** as
+  próprias memórias, categorias e configuração **com o crachá dela**, passando pelo RLS. Diferenças para
+  o ping antigo: 6 visitas por dia em vez de 1, com login em vez de anônimo, e tocando Auth + PostgREST.
+  - **Por que no GitHub Actions e não na Vercel:** o cron da Vercel no plano grátis roda no máximo 1 vez
+    por dia. O Actions permite qualquer intervalo (e é grátis em repositório público).
+  - **Alarme de brinde:** se a visita falhar (banco fora, senha errada), o script sai com código 1, o job
+    fica vermelho e o **GitHub manda e-mail** ao dono. Ou seja: mesmo que o Supabase pause assim mesmo,
+    você fica sabendo na hora, e não pelos testadores.
+  - **Armadilha do próprio GitHub:** em repositório público, agendamentos são desligados após 60 dias
+    sem atividade. O último passo do workflow "religa" o próprio agendamento, o que zera esse prazo.
+  - **Segredos:** só o e-mail e a senha da conta-robô (`ROBO_EMAIL`, `ROBO_SENHA`, em *Settings →
+    Secrets and variables → Actions*). URL e chave *publishable* são públicas por natureza (quem protege
+    os dados é o RLS) e ficam no próprio workflow. O script nunca imprime e-mail nem senha: o log do
+    Actions de repositório público é público.
+  - **Sem promessa:** o Supabase não publica a regra exata de "atividade". A hipótese é que login + leituras
+    várias vezes ao dia contam como um usuário real. **Como medir:** se passar de 7 dias seguidos sem
+    pausa (o que antes não acontecia), a hipótese se sustenta; se pausar, o e-mail avisa e a saída é o Pro.
+  - **Conceito geral:** *keep-alive* / *heartbeat* sintético: tráfego artificial que imita o uso real para
+    um sistema não "dormir", somado a *monitoramento sintético* (a mesma visita serve de teste de saúde).
 
 **Conceito geral:** *dependência externa que falha* precisa de três coisas: mensagem que o usuário
 entende, status HTTP que diz a verdade (503 = "o serviço de que dependo está fora", não 400 = "você
